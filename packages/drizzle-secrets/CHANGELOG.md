@@ -1,5 +1,30 @@
 # drizzle-secrets
 
+## 0.4.0
+
+### Minor Changes
+
+- 5688ee2: Add opt-in AAD (additional authenticated data) to bind a ciphertext to a value such as a workspace ID. Decrypting with a different or missing AAD fails.
+
+  Set it with `createSecrets({ ..., aad })` or per call with `encrypt(value, { aad })` and `decrypt(value, { aad })`. AAD isn't stored, so the ciphertext format doesn't change. `rotate(value, { from, to })` re-encrypts existing values with a new AAD.
+
+- 5688ee2: `SecretsConfig.keys` can be a function that resolves a key by its ID, and `currentKeyId` can be a function, for keys loaded at runtime. Keys can be 32-byte Buffers as well as base64 strings.
+
+  Key IDs containing `# drizzle-secrets now throw when the `Secrets` instance is created. They produced values that could not be decrypted.
+
+- 5688ee2: Add `drizzle-secrets/pg` for Postgres, matching `drizzle-secrets/sqlite`.
+
+  `drizzle-secrets/drizzle` is deprecated. It still works and is the same module, but will be removed in a future major version.
+
+- 5688ee2: Add scoped keys, such as a key per workspace, with the new `drizzle-secrets/context` entry.
+  - `createKeyContext({ load })` loads a scope's keys on demand (for example a data key unwrapped by a KMS) and caches them, with a TTL and a size limit.
+  - `run(scopeId, fn)` makes a scope's keys active for a request or job. Columns and `keyContext.secrets` use them, including in async work started by `fn`.
+  - `forScope(scopeId)` returns a `Secrets` bound to one scope, for calling `encrypt`/`decrypt` yourself where no scope is active.
+  - Key IDs are `<scopeId>.<version>`. Encrypting with no active scope throws, and decrypting another scope's value throws.
+  - Values are bound to their scope ID with AAD by default (`aad: false` turns this off).
+  - `fallbackKeys` keeps existing values readable. `rotate()` inside a scope moves them to the scope key.
+  - `createDrizzleSecret` accepts a key context.
+
 ## 0.3.0
 
 ### Minor Changes
