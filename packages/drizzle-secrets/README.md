@@ -97,7 +97,24 @@ const encrypted = secrets.encrypt('sk-abc123')
 secrets.decrypt(encrypted) // 'sk-abc123'
 ```
 
-Postgres only for now (`drizzle-orm/pg-core`, stored as `text`).
+### SQLite
+
+For SQLite (libSQL/Turso, better-sqlite3, `bun:sqlite`, `node:sqlite`, D1), import from `drizzle-secrets/sqlite`. The API and the ciphertext format are the same as for Postgres.
+
+```ts
+import { sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { createDrizzleSecret, expose } from 'drizzle-secrets/sqlite'
+
+const secret = createDrizzleSecret(process.env.ENCRYPTION_KEY!)
+
+export const integrations = sqliteTable('integrations', {
+  id: text('id').primaryKey(),
+  apiKey: secret('api_key'),
+  refreshToken: secret('refresh_token', { mode: 'decrypt' }),
+})
+```
+
+Columns are stored as `text` on both dialects: `drizzle-secrets/drizzle` for Postgres (`drizzle-orm/pg-core`), `drizzle-secrets/sqlite` for SQLite (`drizzle-orm/sqlite-core`).
 
 ## Documentation
 
