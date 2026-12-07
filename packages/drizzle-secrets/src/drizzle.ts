@@ -1,47 +1,17 @@
 import { customType } from 'drizzle-orm/pg-core'
 
-import { isEncrypted } from './crypto'
+import {
+  type DrizzleSecretOptions,
+  type SecretColumnOptions,
+  type SecretMode,
+  resolveSecrets,
+  secretColumnParams,
+} from './column'
 import { SecretValue, expose, mask } from './secret-value'
 import type { Mask, MaskOptions } from './secret-value'
 import type { Secrets, SecretsConfig } from './secrets'
-import { createSecrets } from './secrets'
 
-export type SecretMode = 'masked' | 'decrypt' | 'encrypted'
-
-export interface SecretColumnOptions {
-  mode?: SecretMode
-  /**
-   * How `'masked'` reads and `SecretValue`s display this column.
-   * Overrides the `mask` passed to `createDrizzleSecret`.
-   */
-  mask?: Mask
-}
-
-export interface DrizzleSecretOptions {
-  /** Default masking for every column created by this factory. */
-  mask?: Mask
-}
-
-function resolveFromDriver(
-  secrets: Secrets,
-  mode: SecretMode,
-  value: string,
-  maskOption: Mask | undefined,
-): string | SecretValue {
-  switch (mode) {
-    case 'encrypted':
-      return value
-    case 'decrypt': {
-      const plain = isEncrypted(value) ? secrets.decrypt(value) : value
-      return new SecretValue(plain, maskOption)
-    }
-    case 'masked':
-    default: {
-      const plain = isEncrypted(value) ? secrets.decrypt(value) : value
-      return mask(plain, maskOption)
-    }
-  }
-}
+export type { DrizzleSecretOptions, SecretColumnOptions, SecretMode }
 
 export type SecretColumn = {
   /**
@@ -112,35 +82,13 @@ export function createDrizzleSecret(
   input: string | SecretsConfig | Secrets,
   factoryOptions?: DrizzleSecretOptions,
 ): SecretColumn {
-  const secrets =
-    input instanceof Object && 'encrypt' in input
-      ? (input as Secrets)
-      : typeof input === 'string'
-        ? createSecrets(input)
-        : createSecrets(input as SecretsConfig)
+  const secrets = resolveSecrets(input)
 
   const secret: SecretColumn = Object.assign(
-    (name: string, options?: SecretColumnOptions) => {
-      const mode = options?.mode ?? 'masked'
-      const maskOption = options?.mask ?? factoryOptions?.mask
-
-      return customType<{ data: string; driverData: string }>({
-        dataType() {
-          return 'text'
-        },
-        toDriver(value: string): string {
-          const raw =
-            (value as unknown) instanceof SecretValue
-              ? expose(value as unknown as SecretValue)
-              : value
-          if (isEncrypted(raw)) return raw
-          return secrets.encrypt(raw)
-        },
-        fromDriver(value: string): string {
-          return resolveFromDriver(secrets, mode, value, maskOption) as string
-        },
-      })(name)
-    },
+    (name: string, options?: SecretColumnOptions) =>
+      customType<{ data: string; driverData: string }>(
+        secretColumnParams(secrets, options, factoryOptions),
+      )(name),
     { secrets },
   )
 
