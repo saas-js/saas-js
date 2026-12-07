@@ -55,6 +55,15 @@ describe('sqlite column', () => {
     expect(fromDriver(encrypted)).toBe(encrypted)
   })
 
+  it('returns the decrypted string in plaintext mode', () => {
+    const { toDriver, fromDriver } = mappers(
+      secret('col', { mode: 'plaintext' }),
+    )
+    const encrypted = toDriver('sk-live-abcdef1234')
+    expect(isEncrypted(encrypted)).toBe(true)
+    expect(fromDriver(encrypted)).toBe('sk-live-abcdef1234')
+  })
+
   it('applies factory and column masks', () => {
     const s = createDrizzleSecret(key, { mask: { visible: 0 } })
     expect(

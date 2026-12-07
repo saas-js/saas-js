@@ -4,7 +4,17 @@ import type { Mask } from './secret-value'
 import type { Secrets, SecretsConfig } from './secrets'
 import { createSecrets } from './secrets'
 
-export type SecretMode = 'masked' | 'decrypt' | 'encrypted'
+/**
+ * What a secret column returns on read. Values are always encrypted at rest.
+ *
+ * - `'masked'` (default): `'••••1234'`
+ * - `'decrypt'`: a `SecretValue`, unwrapped with `expose()`
+ * - `'encrypted'`: the stored ciphertext
+ * - `'plaintext'`: the decrypted string. For columns that a library reads
+ *   and writes itself, such as Better Auth's OAuth tokens. Nothing masks
+ *   these values, so keep them out of logs and API responses yourself.
+ */
+export type SecretMode = 'masked' | 'decrypt' | 'encrypted' | 'plaintext'
 
 export interface SecretColumnOptions {
   mode?: SecretMode
@@ -44,6 +54,8 @@ function resolveFromDriver(
   switch (mode) {
     case 'encrypted':
       return value
+    case 'plaintext':
+      return isEncrypted(value) ? secrets.decrypt(value) : value
     case 'decrypt': {
       const plain = isEncrypted(value) ? secrets.decrypt(value) : value
       return new SecretValue(plain, maskOption)

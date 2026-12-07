@@ -13,7 +13,7 @@ beforeAll(() => {
 
 function getMappers(
   name: string,
-  options?: { mode?: 'masked' | 'decrypt' | 'encrypted' },
+  options?: { mode?: 'masked' | 'decrypt' | 'encrypted' | 'plaintext' },
 ) {
   const col = secret(name, options)
   // @ts-expect-error - accessing protected config for testing
@@ -202,6 +202,26 @@ describe('fromDriver — mode: encrypted', () => {
     const encrypted = toDriver('my-secret')
     expect(fromDriver(encrypted)).toBe(encrypted)
     expect(isEncrypted(fromDriver(encrypted) as string)).toBe(true)
+  })
+})
+
+describe('fromDriver — mode: plaintext', () => {
+  it('returns the decrypted string', () => {
+    const { toDriver, fromDriver } = getMappers('col', { mode: 'plaintext' })
+    const encrypted = toDriver('sk-live-abcdef1234')
+    expect(isEncrypted(encrypted)).toBe(true)
+    expect(fromDriver(encrypted)).toBe('sk-live-abcdef1234')
+  })
+
+  it('round-trips a read value back to the same plaintext', () => {
+    const { toDriver, fromDriver } = getMappers('col', { mode: 'plaintext' })
+    const read = fromDriver(toDriver('rt-live-abcdef5678')) as string
+    expect(fromDriver(toDriver(read))).toBe('rt-live-abcdef5678')
+  })
+
+  it('returns unencrypted values unchanged (migration compat)', () => {
+    const { fromDriver } = getMappers('col', { mode: 'plaintext' })
+    expect(fromDriver('old-plain-token')).toBe('old-plain-token')
   })
 })
 

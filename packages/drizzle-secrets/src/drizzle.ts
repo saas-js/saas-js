@@ -24,6 +24,8 @@ export type SecretColumn = {
    *   12+ characters; shorter ones are fully masked). See `mask`.
    * - `'decrypt'` — returns a `SecretValue` wrapper (use `expose()` to get the raw value)
    * - `'encrypted'` — returns the raw ciphertext as stored in the DB
+   * - `'plaintext'` — returns the decrypted string, for columns a library
+   *   reads itself (e.g. Better Auth's OAuth tokens). Not masked.
    *
    * @example
    * ```ts

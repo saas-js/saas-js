@@ -14,6 +14,7 @@ get `••••1234` by default, so a stray `console.log(row)` or
 - 🔁 Key IDs stored in every ciphertext, for zero-downtime key rotation
 - 🏢 Per-workspace keys (KMS-friendly), scoped to each request
 - 🔗 Opt-in AAD to bind values to a workspace
+- 🤝 Works with Better Auth, to encrypt its OAuth tokens
 - 🧩 Reads existing plaintext rows, so you can adopt it incrementally
 - 🛠️ CLI to generate keys and encrypt or decrypt values
 
@@ -51,6 +52,11 @@ const token = expose(row.refreshToken) // plaintext
 | `'masked'` (default) | `'••••1234'`            |
 | `'decrypt'`          | `SecretValue(••••1234)` |
 | `'encrypted'`        | `'enc$v1$...'`          |
+| `'plaintext'`        | `'sk-live-abcdef1234'`  |
+
+`'plaintext'` is for columns that a library reads and writes itself, such as
+[Better Auth](#better-auth)'s OAuth tokens. Values are still encrypted at
+rest, but reads aren't masked.
 
 ### Masking
 
@@ -88,6 +94,27 @@ if (secret.secrets.needsRotation(ciphertext)) {
   ciphertext = secret.secrets.rotate(ciphertext)
 }
 ```
+
+### Better Auth
+
+Encrypt the OAuth tokens Better Auth stores by making the token columns of the
+`account` table secret columns in `'plaintext'` mode. Better Auth reads and
+refreshes them as usual, and the database only ever holds ciphertext.
+
+```ts
+const secret = createDrizzleSecret(process.env.ENCRYPTION_KEY!)
+
+export const account = pgTable('account', {
+  // ...the other Better Auth columns
+  accessToken: secret('access_token', { mode: 'plaintext' }),
+  refreshToken: secret('refresh_token', { mode: 'plaintext' }),
+  idToken: secret('id_token', { mode: 'plaintext' }),
+})
+```
+
+Use `'plaintext'`, not the default `'masked'`: Better Auth needs the real
+tokens to refresh them, and writes back what it reads. Use a single key or a
+key map, not a key context: sign-in happens outside any workspace scope.
 
 ### Scoped keys (per workspace)
 
