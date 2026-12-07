@@ -130,3 +130,76 @@ describe('Secrets constructor validation', () => {
     ).toThrow('must be 32 bytes')
   })
 })
+
+describe('key resolver', () => {
+  it('resolves keys with a function', () => {
+    const keys: Record<string, string> = { a: generateKey() }
+    const secrets = createSecrets({ keys: (id) => keys[id], currentKeyId: 'a' })
+    expect(secrets.decrypt(secrets.encrypt('x'))).toBe('x')
+  })
+
+  it('throws when the current key ID resolves to nothing', () => {
+    const secrets = createSecrets({ keys: () => undefined, currentKeyId: 'a' })
+    expect(() => secrets.encrypt('x')).toThrow('has no key')
+  })
+
+  it('throws when there is no current key ID', () => {
+    const secrets = createSecrets({
+      keys: { a: generateKey() },
+      currentKeyId: () => undefined,
+    })
+    expect(() => secrets.encrypt('x')).toThrow('No current encryption key')
+  })
+
+  it('rejects key IDs containing "$"', () => {
+    expect(() =>
+      createSecrets({ keys: { a$b: generateKey() }, currentKeyId: 'a$b' }),
+    ).toThrow('Invalid key ID')
+  })
+
+  it('rejects Buffer keys that are not 32 bytes', () => {
+    expect(() =>
+      createSecrets({ keys: { a: Buffer.alloc(16) }, currentKeyId: 'a' }),
+    ).toThrow('must be 32 bytes')
+  })
+})
+
+describe('AAD', () => {
+  const key = generateKey()
+
+  it('is opt-in and keeps the ciphertext format', () => {
+    const secrets = createSecrets({
+      keys: { v1: key },
+      currentKeyId: 'v1',
+      aad: 'ws_1',
+    })
+    const encrypted = secrets.encrypt('bound')
+    expect(encrypted.split('$')).toHaveLength(5)
+    expect(getKeyId(encrypted)).toBe('v1')
+    expect(secrets.decrypt(encrypted)).toBe('bound')
+  })
+
+  it('fails to decrypt with a different or missing AAD', () => {
+    const secrets = createSecrets({ keys: { v1: key }, currentKeyId: 'v1' })
+    const encrypted = secrets.encrypt('bound', { aad: 'ws_1' })
+
+    expect(secrets.decrypt(encrypted, { aad: 'ws_1' })).toBe('bound')
+    expect(() => secrets.decrypt(encrypted, { aad: 'ws_2' })).toThrow()
+    expect(() => secrets.decrypt(encrypted)).toThrow()
+  })
+
+  it('values without AAD decrypt only without AAD', () => {
+    const secrets = createSecrets({ keys: { v1: key }, currentKeyId: 'v1' })
+    const encrypted = secrets.encrypt('plain')
+    expect(() => secrets.decrypt(encrypted, { aad: 'ws_1' })).toThrow()
+  })
+
+  it('rotate adopts AAD for existing values', () => {
+    const secrets = createSecrets({ keys: { v1: key }, currentKeyId: 'v1' })
+    const legacy = secrets.encrypt('migrate-me')
+    const migrated = secrets.rotate(legacy, { from: undefined, to: 'ws_1' })
+
+    expect(migrated).not.toBe(legacy)
+    expect(secrets.decrypt(migrated, { aad: 'ws_1' })).toBe('migrate-me')
+  })
+})

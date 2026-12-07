@@ -20,10 +20,16 @@ export interface DrizzleSecretOptions {
   mask?: Mask
 }
 
-export type SecretsInput = string | SecretsConfig | Secrets
+/** Anything that carries a `Secrets` instance, such as a key context. */
+export interface SecretsSource {
+  secrets: Secrets
+}
+
+export type SecretsInput = string | SecretsConfig | Secrets | SecretsSource
 
 export function resolveSecrets(input: SecretsInput): Secrets {
   if (input instanceof Object && 'encrypt' in input) return input as Secrets
+  if (input instanceof Object && 'secrets' in input) return input.secrets
   return typeof input === 'string'
     ? createSecrets(input)
     : createSecrets(input as SecretsConfig)

@@ -28,6 +28,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./pg": {
+      "@saas-js": "./src/drizzle.ts",
+      "types": "./dist/drizzle.d.ts",
+      "import": "./dist/drizzle.js"
+    },
     "./drizzle": {
       "@saas-js": "./src/drizzle.ts",
       "types": "./dist/drizzle.d.ts",
@@ -37,6 +42,11 @@
       "@saas-js": "./src/sqlite.ts",
       "types": "./dist/sqlite.d.ts",
       "import": "./dist/sqlite.js"
+    },
+    "./context": {
+      "@saas-js": "./src/context.ts",
+      "types": "./dist/context.d.ts",
+      "import": "./dist/context.js"
     }
   },
   "files": [
@@ -45,7 +55,7 @@
     "LICENSE.md"
   ],
   "scripts": {
-    "build": "bun build ./src/index.ts ./src/drizzle.ts ./src/sqlite.ts ./src/cli.ts --outdir dist --target node --splitting --packages=external && bun run build:types",
+    "build": "bun build ./src/index.ts ./src/drizzle.ts ./src/sqlite.ts ./src/context.ts ./src/cli.ts --outdir dist --target node --splitting --packages=external && bun run build:types",
     "build:types": "tsc --project tsconfig.json --emitDeclarationOnly --outDir dist",
     "test": "vitest run",
     "test:watch": "vitest",

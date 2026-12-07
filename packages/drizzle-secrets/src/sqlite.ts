@@ -4,6 +4,8 @@ import {
   type DrizzleSecretOptions,
   type SecretColumnOptions,
   type SecretMode,
+  type SecretsInput,
+  type SecretsSource,
   resolveSecrets,
   secretColumnParams,
 } from './column'
@@ -46,7 +48,7 @@ export type SqliteSecretColumn = {
 
 /**
  * Creates an encrypted column factory for SQLite tables.
- * Same API and ciphertext format as `drizzle-secrets/drizzle` (Postgres).
+ * Same API and ciphertext format as `drizzle-secrets/pg` (Postgres).
  *
  * @example
  * ```ts
@@ -73,8 +75,13 @@ export function createDrizzleSecret(
   secrets: Secrets,
   options?: DrizzleSecretOptions,
 ): SqliteSecretColumn
+/** Uses the `secrets` of a key context (`drizzle-secrets/context`). */
 export function createDrizzleSecret(
-  input: string | SecretsConfig | Secrets,
+  source: SecretsSource,
+  options?: DrizzleSecretOptions,
+): SqliteSecretColumn
+export function createDrizzleSecret(
+  input: SecretsInput,
   factoryOptions?: DrizzleSecretOptions,
 ): SqliteSecretColumn {
   const secrets = resolveSecrets(input)

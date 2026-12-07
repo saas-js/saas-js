@@ -11,12 +11,22 @@ const PREFIX = 'enc'
  *
  * Output format: `enc$<keyId>$<iv>$<authTag>$<ciphertext>`
  * All binary segments are base64url-encoded.
+ *
+ * `aad` (additional authenticated data) is optional and not stored: it binds
+ * the ciphertext to a context, such as a workspace ID, and must be passed
+ * again to `decrypt`.
  */
-export function encrypt(plaintext: string, key: Buffer, keyId: string): string {
+export function encrypt(
+  plaintext: string,
+  key: Buffer,
+  keyId: string,
+  aad?: string,
+): string {
   const iv = randomBytes(IV_LENGTH)
   const cipher = createCipheriv(ALGORITHM, key, iv, {
     authTagLength: AUTH_TAG_LENGTH,
   })
+  if (aad !== undefined) cipher.setAAD(Buffer.from(aad, 'utf8'))
 
   const encrypted = Buffer.concat([
     cipher.update(plaintext, 'utf8'),
@@ -37,10 +47,14 @@ export function encrypt(plaintext: string, key: Buffer, keyId: string): string {
 /**
  * Decrypts a ciphertext string produced by `encrypt`.
  * Returns the plaintext and the keyId that was used.
+ *
+ * `aad` must match the value passed to `encrypt`; it is not stored in the
+ * ciphertext. Without a match decryption fails.
  */
 export function decrypt(
   ciphertext: string,
   key: Buffer,
+  aad?: string,
 ): { plaintext: string; keyId: string } {
   const parts = ciphertext.split(SEPARATOR)
 
@@ -57,6 +71,7 @@ export function decrypt(
     authTagLength: AUTH_TAG_LENGTH,
   })
   decipher.setAuthTag(authTag)
+  if (aad !== undefined) decipher.setAAD(Buffer.from(aad, 'utf8'))
 
   const plaintext = Buffer.concat([
     decipher.update(encrypted),

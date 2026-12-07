@@ -12,6 +12,8 @@ get `••••1234` by default, so a stray `console.log(row)` or
 - 🧯 `SecretValue` stays masked in `JSON.stringify`, `console.log`, and
   template strings. Only `expose()` returns the plaintext.
 - 🔁 Key IDs stored in every ciphertext, for zero-downtime key rotation
+- 🏢 Per-workspace keys (KMS-friendly), scoped to each request
+- 🔗 Opt-in AAD to bind values to a workspace
 - 🧩 Reads existing plaintext rows, so you can adopt it incrementally
 - 🛠️ CLI to generate keys and encrypt or decrypt values
 
@@ -26,7 +28,7 @@ npx drizzle-secrets generate-key # → ENCRYPTION_KEY
 
 ```ts
 import { pgTable, text } from 'drizzle-orm/pg-core'
-import { createDrizzleSecret, expose } from 'drizzle-secrets/drizzle'
+import { createDrizzleSecret, expose } from 'drizzle-secrets/pg'
 
 const secret = createDrizzleSecret(process.env.ENCRYPTION_KEY!)
 
@@ -87,6 +89,109 @@ if (secret.secrets.needsRotation(ciphertext)) {
 }
 ```
 
+### Scoped keys (per workspace)
+
+Give each scope, such as a workspace, its own keys with
+`drizzle-secrets/context`. Keys are loaded on demand (for example a data key
+unwrapped by a KMS) and cached in memory.
+
+```ts
+import { createKeyContext } from 'drizzle-secrets/context'
+import { createDrizzleSecret } from 'drizzle-secrets/pg'
+
+export const keyContext = createKeyContext({
+  load: async (workspaceId) => {
+    const ws = await getWorkspace(workspaceId)
+    return { keys: { v1: await kmsDecrypt(ws.wrappedKey) }, current: 'v1' }
+  },
+})
+
+const secret = createDrizzleSecret(keyContext)
+```
+
+#### In requests: `run()`
+
+Activate the scope in middleware. Everything inside `next()`, including async
+work, uses that workspace's keys. Columns need nothing else:
+
+```ts
+app.use((c, next) => keyContext.run(c.get('workspaceId'), next))
+
+// inside a handler
+await db.insert(integrations).values({ apiKey: 'sk-live-…' }) // workspace key
+const [row] = await db.select().from(integrations) // decrypted with it
+keyContext.secrets.encrypt('…') // manual encryption, same scope
+```
+
+Jobs that query the database for a workspace use `run()` too:
+
+```ts
+for (const ws of workspaces) {
+  await keyContext.run(ws.id, () => syncIntegrations(ws.id))
+}
+```
+
+#### Outside a scope: `forScope()`
+
+`forScope()` returns a `Secrets` bound to one workspace, for calling
+`encrypt`/`decrypt` yourself where no scope is active, such as a script. It
+doesn't affect columns; for database reads and writes, use `run()`.
+
+```ts
+const secrets = await keyContext.forScope(ws.id)
+const token = secrets.decrypt(ciphertext)
+```
+
+#### Behaviour
+
+- Key IDs are `<scopeId>.<version>`, such as `ws_123.v1`.
+- Encrypting with no active scope throws; it never falls back to a shared key.
+- Decrypting another scope's value throws:
+  `Value belongs to scope "ws_a", but the active scope is "ws_b"`.
+- Values are bound to their scope ID with AAD, so they stay separate even if
+  two scopes share a key. Turn it off with `aad: false`.
+- Loads are cached (`cache: { ttl: 300_000, max: 1000 }` by default, or
+  `cache: false`). Concurrent loads of one scope share a single `load` call, and
+  failed loads aren't cached.
+- Rotate a workspace's key by adding `v2`, making it `current`, calling
+  `keyContext.invalidate(ws.id)`, and `rotate()`-ing its values inside `run()`.
+  Delete a workspace's keys to make its values unreadable.
+
+#### Adopting scoped keys
+
+Pass your existing key as `fallbackKeys` to keep reading values written
+before. Fallback keys are only used to decrypt. `rotate()` inside a scope
+re-encrypts a value with the scope key and adds AAD:
+
+```ts
+const keyContext = createKeyContext({
+  load,
+  fallbackKeys: { default: process.env.ENCRYPTION_KEY! },
+})
+
+await keyContext.run(ws.id, () => keyContext.secrets.rotate(value))
+```
+
+### AAD
+
+`aad` (additional authenticated data) is opt-in for `createSecrets`. It binds a
+ciphertext to a value such as a workspace ID: decrypting with a different or
+missing AAD fails. AAD isn't stored, so the ciphertext format doesn't change.
+
+```ts
+const secrets = createSecrets({ keys, currentKeyId: 'v1', aad: workspace.id })
+// or per call
+secrets.encrypt('sk-abc123', { aad: workspace.id })
+secrets.decrypt(encrypted, { aad: workspace.id })
+```
+
+Values encrypted without AAD only decrypt without it. Re-encrypt them when you
+turn it on:
+
+```ts
+secrets.rotate(value, { from: undefined, to: workspace.id })
+```
+
 ### Without Drizzle
 
 ```ts
@@ -114,7 +219,10 @@ export const integrations = sqliteTable('integrations', {
 })
 ```
 
-Columns are stored as `text` on both dialects: `drizzle-secrets/drizzle` for Postgres (`drizzle-orm/pg-core`), `drizzle-secrets/sqlite` for SQLite (`drizzle-orm/sqlite-core`).
+Columns are stored as `text` on both dialects: `drizzle-secrets/pg` for Postgres (`drizzle-orm/pg-core`), `drizzle-secrets/sqlite` for SQLite (`drizzle-orm/sqlite-core`).
+
+> `drizzle-secrets/drizzle` is deprecated. It still works and is the same as
+> `drizzle-secrets/pg`, but will be removed in a future major version.
 
 ## Documentation
 

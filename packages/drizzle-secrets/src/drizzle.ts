@@ -4,6 +4,8 @@ import {
   type DrizzleSecretOptions,
   type SecretColumnOptions,
   type SecretMode,
+  type SecretsInput,
+  type SecretsSource,
   resolveSecrets,
   secretColumnParams,
 } from './column'
@@ -53,7 +55,7 @@ export type SecretColumn = {
  *
  * @example
  * ```ts
- * import { createDrizzleSecret } from 'drizzle-secrets/drizzle'
+ * import { createDrizzleSecret } from 'drizzle-secrets/pg'
  *
  * const secret = createDrizzleSecret(process.env.ENCRYPTION_KEY!, {
  *   // optional, these are the defaults
@@ -78,8 +80,13 @@ export function createDrizzleSecret(
   secrets: Secrets,
   options?: DrizzleSecretOptions,
 ): SecretColumn
+/** Uses the `secrets` of a key context (`drizzle-secrets/context`). */
 export function createDrizzleSecret(
-  input: string | SecretsConfig | Secrets,
+  source: SecretsSource,
+  options?: DrizzleSecretOptions,
+): SecretColumn
+export function createDrizzleSecret(
+  input: SecretsInput,
   factoryOptions?: DrizzleSecretOptions,
 ): SecretColumn {
   const secrets = resolveSecrets(input)
