@@ -1,6 +1,6 @@
 {
   "name": "drizzle-secrets",
-  "description": "Encrypted columns for Drizzle ORM, with masked reads by default",
+  "description": "Encrypted columns for Drizzle ORM (Postgres and SQLite), with masked reads by default",
   "version": "0.2.0",
   "license": "Apache-2.0",
   "author": "Eelco Wiersma",
@@ -14,7 +14,10 @@
     "encryption",
     "secrets",
     "aes-256-gcm",
-    "postgres"
+    "postgres",
+    "sqlite",
+    "libsql",
+    "turso"
   ],
   "bin": {
     "drizzle-secrets": "./dist/cli.js"
@@ -29,6 +32,11 @@
       "@saas-js": "./src/drizzle.ts",
       "types": "./dist/drizzle.d.ts",
       "import": "./dist/drizzle.js"
+    },
+    "./sqlite": {
+      "@saas-js": "./src/sqlite.ts",
+      "types": "./dist/sqlite.d.ts",
+      "import": "./dist/sqlite.js"
     }
   },
   "files": [
@@ -37,7 +45,7 @@
     "LICENSE.md"
   ],
   "scripts": {
-    "build": "bun build ./src/index.ts ./src/drizzle.ts ./src/cli.ts --outdir dist --target node --splitting --packages=external && bun run build:types",
+    "build": "bun build ./src/index.ts ./src/drizzle.ts ./src/sqlite.ts ./src/cli.ts --outdir dist --target node --splitting --packages=external && bun run build:types",
     "build:types": "tsc --project tsconfig.json --emitDeclarationOnly --outDir dist",
     "test": "vitest run",
     "test:watch": "vitest",
